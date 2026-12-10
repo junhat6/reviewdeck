@@ -1,5 +1,7 @@
 # ReviewDeck
 
+元は [OMrice8383/reviewdeck](https://github.com/OMrice8383/reviewdeck) の d2b9582（MIT、[LICENSE](LICENSE)）。
+
 > 📖 **日本語の説明はこのページの後半にあります** → [日本語版へジャンプ](#日本語版)
 
 A project-agnostic, mobile-first **Tinder-style visual review and approval tool** for AI-driven development.

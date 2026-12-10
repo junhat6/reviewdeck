@@ -2,7 +2,7 @@
 
 ReviewDeck **サーバー**の起動環境でのみ設定する。無指定は従来通り。クライアント側の設定・再起動や過去レコードの移行は不要。
 
-- `REVIEWDECK_DIRECTOR_REPOS=junhat6/deep-os,junhat6/deep-os-pos`（例。実際に対象とする repo だけを列挙。ワイルドカード不可）。project は一覧の repo 名か owner/repo と照合する。同名 repo を重複登録しない。送信者が指定した repo は実行先にならない。
+- `REVIEWDECK_DIRECTOR_REPOS=OMrice8383/deep-os,OMrice8383/deep-os-pos`（例。実際に対象とする repo だけを列挙。ワイルドカード不可）。project は一覧の repo 名か owner/repo と照合する。同名 repo を重複登録しない。送信者が指定した repo は実行先にならない。
 - 実行ユーザーから Orchard の通常の設定と耐久ストアにアクセスできること。Linux なら管理者が管理する PATH 上の `orchard-native`、Windows / `.cmd` ラッパー利用環境は `REVIEWDECK_ORCHARD_NATIVE_MJS=C:\path\to\orchard-native\bin\orchard-native.mjs`。後者はサーバーと同じ Node が絶対パスのスクリプトを実行する。シェルは使わない。repo 設定・PATH・スクリプトをワーカーから書き換えられないようにする。
 - 先に `director-request` 対応の Orchard を準備し、ReviewDeck をビルドした後、既存の起動方法で **ReviewDeck のみ**再起動する。運用前にループバック/Tailnet と既存の Bearer 認証を確認する。外部プロキシでも URL、リクエスト本文、応答本文、Authorization を記録しない。
 
@@ -24,7 +24,7 @@ ReviewDeck **サーバー**の起動環境でのみ設定する。無指定は�
 
 ReviewDeck は固定引数 `orchard-native director-card-proof --request-id UUID` で、部長が確認した同一 repo/issue の最新証拠を再照会する。成功かつ同じ UUID、許可した repo、正整数の issue と evidence、`status:human_required`、`human_gate:{kind,checked,reason,action}` が揃い、具体的な本人理由と一操作が一致したときだけ発行する。判別できない書き方・照合失敗は詳細を返さず 404。証拠が最新で信頼できる部長コメントかの検証は Orchard が担当する。API の送信者は文面・repo・Issue・証拠を指定できない。
 
-例：`mfa` の checked「登録済みアカウントで本人確認画面まで確認済み」、reason「登録者の端末でしか承認できません」、action「今届いた認証通知の『許可』を押してください」。`physical`（電源を入れてください）、`billing`（請求を承認してください）、`irreversible`（削除を承認してください）、`release_approval`（一括配布を承認してください）も種類に対応した事実・本人理由・一操作が必要。TestFlight は `junhat6/deep-os#620` の明示承認以外は人に聞かない。
+例：`mfa` の checked「登録済みアカウントで本人確認画面まで確認済み」、reason「登録者の端末でしか承認できません」、action「今届いた認証通知の『許可』を押してください」。`physical`（電源を入れてください）、`billing`（請求を承認してください）、`irreversible`（削除を承認してください）、`release_approval`（一括配布を承認してください）も種類に対応した事実・本人理由・一操作が必要。TestFlight は `OMrice8383/deep-os#620` の明示承認以外は人に聞かない。
 
 新規は 201、同一証拠の再送は 200、いずれも `{ok:true,request_id,card_id}`。専用 scope で重複や古い回答の上書きを防ぐ。公開するのは照合した項目から生成したカードだけで、元の質問・URL・画像・拡張メタはコピーしない。
 

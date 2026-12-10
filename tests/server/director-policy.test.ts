@@ -14,7 +14,7 @@ describe('opt-in director handoff', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rd-policy-'));
     const stub = path.join(dir, 'receiver.mjs');
     fs.writeFileSync(stub, `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(path.join(dir,'argv'))}, JSON.stringify(process.argv.slice(2))); console.log(${JSON.stringify(JSON.stringify(receipt))});`);
-    vi.stubEnv('REVIEWDECK_DIRECTOR_REPOS', 'junhat6/deep-os');
+    vi.stubEnv('REVIEWDECK_DIRECTOR_REPOS', 'OMrice8383/deep-os');
     vi.stubEnv('REVIEWDECK_ORCHARD_NATIVE_MJS', stub);
     service = createApp({ dataDir: dir });
   });
@@ -22,7 +22,7 @@ describe('opt-in director handoff', () => {
   const mfa = { kind: 'mfa', checked: '登録済みアカウントで本人確認画面まで確認済み', reason: '登録者の端末でしか承認できません', action: '今届いた認証通知の「許可」を押してください' };
   const gated = (gate = mfa) => ({ ...card, title: '本人の操作が必要です', plain_summary: gate.action, meta: { ...card.meta, human_gate: gate } });
   const id = 'e3008f7d-a98f-4cff-892f-455bad575248';
-  const proof = { ok: true, status: 'human_required', request_id: id, repo: 'junhat6/deep-os', issue: 17, evidence: 13, human_gate: mfa };
+  const proof = { ok: true, status: 'human_required', request_id: id, repo: 'OMrice8383/deep-os', issue: 17, evidence: 13, human_gate: mfa };
   function stubProof(payload: unknown) {
     fs.writeFileSync(path.join(dir,'receiver.mjs'), `import fs from 'node:fs'; fs.writeFileSync(${JSON.stringify(path.join(dir,'argv'))}, JSON.stringify(process.argv.slice(2))); console.log(${JSON.stringify(JSON.stringify(payload))})`);
   }
@@ -100,7 +100,7 @@ describe('opt-in director handoff', () => {
     await post(`cards/${original.id}/review`, { decision: 'approved', comment: '確認済み' });
     await post('batches/publish', { project: card.project });
     const before = await (await service.app.request('/api/v1/batches')).json();
-    service.close(); vi.stubEnv('REVIEWDECK_DIRECTOR_REPOS', 'junhat6/deep-os'); service = createApp({ dataDir: dir });
+    service.close(); vi.stubEnv('REVIEWDECK_DIRECTOR_REPOS', 'OMrice8383/deep-os'); service = createApp({ dataDir: dir });
     expect((await post('cards', { cards:[{ ...card, revision:'retry' }], force:true })).status).toBe(202);
     expect(await (await service.app.request('/api/v1/batches')).json()).toEqual(before);
     const { cards } = await (await service.app.request('/api/v1/cards')).json(); expect(cards).toHaveLength(1); expect(cards[0].status).toBe('approved');
@@ -124,7 +124,7 @@ describe('opt-in director handoff', () => {
     const res = await post('cards', { cards: [card], force: true });
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ cards: [], director_request: receipt });
-    expect(JSON.parse(fs.readFileSync(path.join(dir,'argv'), 'utf8'))).toEqual(['director-request','--repo','junhat6/deep-os','--issue','17','--category','login','--source','reviewdeck']);
+    expect(JSON.parse(fs.readFileSync(path.join(dir,'argv'), 'utf8'))).toEqual(['director-request','--repo','OMrice8383/deep-os','--issue','17','--category','login','--source','reviewdeck']);
     expect(await (await service.app.request('/api/v1/cards')).json()).toEqual({ cards: [] });
   });
 });
