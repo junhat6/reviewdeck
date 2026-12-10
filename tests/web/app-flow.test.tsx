@@ -55,6 +55,25 @@ afterEach(() => {
 });
 
 describe('web UI against the real server', () => {
+  it('a LIKE with a comment reaches the AI export as approved_items[].comment', async () => {
+    start();
+    await pushCards(1);
+    render(<App />);
+    await screen.findByRole('heading', { name: 'カード1' });
+
+    fireEvent.change(screen.getByPlaceholderText(/メモ/), { target: { value: 'ここを直して' } });
+    fireEvent.click(screen.getByRole('button', { name: /LIKE/ }));
+    await screen.findByText('確認待ちカードはありません');
+    const publish = await screen.findByRole('button', { name: '確定してAIへ返す' });
+    await waitFor(() => expect(publish.closest('[style]')?.getAttribute('style')).toContain('visible'));
+    fireEvent.click(publish);
+    await waitFor(async () => expect((await call('GET', '/api/v1/batches/ready')).batches).toHaveLength(1));
+
+    const claimed = await call('POST', '/api/v1/batches/claim', { project: 'demo', assignee: 'pm' });
+    expect(claimed.summary).toMatchObject({ approved: 1, rejected: 0, remaining_unreviewed: 0 });
+    expect(claimed.approved_items).toEqual([expect.objectContaining({ item_key: 'k1-0', comment: 'ここを直して' })]);
+  });
+
   it('確定 right after the reject sheet closes still sends that reject, even on a slow connection', async () => {
     start();
     await pushCards(2);
