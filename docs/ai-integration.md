@@ -145,7 +145,8 @@ reviewdeck export --project "<project>" [--assignee "<id>"] --claim
       "title": "ログインボタンの余白調整",
       "severity": "must_fix",
       "reasons": ["layout", "mobile"],
-      "comment": "右端が少し切れてる。余白を広げて1行に収めてほしい"
+      "comment": "右端が少し切れてる。余白を広げて1行に収めてほしい",
+      "replaces": { "batch_id": "01J...ABC", "decision": "approved", "reviewed_at": "2026-12-17T03:00:00.000Z" }
     }
   ],
   "approved_items": [
@@ -169,8 +170,9 @@ reviewdeck export --project "<project>" [--assignee "<id>"] --claim
 
 1. **`rejected_items` がある場合**：すべての差し戻し項目を修正・検証し、新しい commit SHA と同じ `item_key` で v2 カードを `reviewdeck push` する。
 2. **`approved_items` に `use_as_reference: true` または `comment` がある場合**：承認された当該画面の実装・スタイルをお手本として参照し、指示された他画面へ横展開・反映する（変更した画面は新カードとして `push` する）。
-3. **差し戻しも追加指示もなく、`summary.remaining_unreviewed === 0` の場合**：`reviewdeck verify` を確認したうえで PR へのサマリー記録・タスク完了処理へ進む。
-4. **明示的完了通知（`ack`）**：すべての修正・新版 `push`・後処理が終わってから実行する。途中で中断・失敗した場合は `release` でロックを戻す。
+3. **項目に `replaces` がある場合**：オーナーが前に返した判定（`replaces.decision`、`replaces.batch_id` のバッチ）を変えた。新しい判定のほうを正とする。前に承認だった物が差し戻しになったら直しを始め、前に差し戻しだった物が承認になったら、その差し戻しで始めた直しを止めてよいかを確かめる。
+4. **差し戻しも追加指示もなく、`summary.remaining_unreviewed === 0` の場合**：`reviewdeck verify` を確認したうえで PR へのサマリー記録・タスク完了処理へ進む。
+5. **明示的完了通知（`ack`）**：すべての修正・新版 `push`・後処理が終わってから実行する。途中で中断・失敗した場合は `release` でロックを戻す。
 
 ```bash
 reviewdeck ack --batch "<batch_id>"

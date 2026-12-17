@@ -2,6 +2,7 @@ import type {
   BatchExportPayload,
   BatchRecord,
   CardDetail,
+  CardStatus,
   ReasonCodeDef,
   ReviewInput,
   ReviewRecord,
@@ -54,7 +55,7 @@ export const api = {
       reason_codes: ReasonCodeDef[];
     }>('/api/v1/health'),
 
-  listCards: (filter: { project?: string; scope_key?: string }, status: 'active' | 'undoable') => {
+  listCards: (filter: { project?: string; scope_key?: string }, status: 'active' | 'undoable' | 'decided') => {
     const qs = new URLSearchParams({ status });
     if (filter?.project) qs.set('project', filter.project);
     if (filter?.scope_key) qs.set('scope_key', filter.scope_key);
@@ -75,7 +76,7 @@ export const api = {
     }),
 
   undoReview: (cardId: string) =>
-    apiFetch<{ id: string; status: 'pending' }>(`/api/v1/cards/${cardId}/review`, {
+    apiFetch<{ id: string; status: CardStatus }>(`/api/v1/cards/${cardId}/review`, {
       method: 'DELETE',
     }),
 

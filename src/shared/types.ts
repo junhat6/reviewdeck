@@ -94,6 +94,8 @@ export interface CardDetail {
   previous_conclusion?: string;
   media: CardMediaRecord[];
   staged_review?: ReviewRecord;
+  /** The decision that currently counts for this card (staged or already sent), if any. */
+  latest_review?: ReviewRecord;
   created_at: string;
 }
 
@@ -142,6 +144,13 @@ export interface BatchRecord {
   created_at: string;
 }
 
+/** An earlier decision on the same card that the agent already received, now replaced by this one. */
+export interface ReplacedDecision {
+  batch_id?: string;
+  decision: ReviewDecision;
+  reviewed_at: string;
+}
+
 export interface BatchExportRejectedItem {
   card_id: string;
   item_key: string;
@@ -151,6 +160,7 @@ export interface BatchExportRejectedItem {
   severity: ReviewSeverity;
   reasons: string[];
   comment?: string;
+  replaces?: ReplacedDecision;
 }
 
 export interface BatchExportApprovedItem {
@@ -159,6 +169,7 @@ export interface BatchExportApprovedItem {
   revision: string;
   use_as_reference?: true;
   comment?: string;
+  replaces?: ReplacedDecision;
 }
 
 export interface BatchExportPayload {

@@ -3,6 +3,7 @@ import {
   DEFAULT_REASON_CODES,
   type CardDetail,
   type ReasonCodeDef,
+  type ReviewInput,
   type ScopeSummary,
 } from '../../src/shared/types.js';
 import { api, copyTextWithFallback, getSavedToken, setSavedToken } from './api.js';
@@ -10,11 +11,17 @@ import { TinderCard } from './components/TinderCard.js';
 import { CommentBar } from './components/CommentBar.js';
 import { RejectSheet } from './components/RejectSheet.js';
 import { BatchSummary } from './components/BatchSummary.js';
-import { ScopesView } from './components/ScopesView.js';
+import { DecidedView } from './components/DecidedView.js';
+import { DecisionSheet } from './components/DecisionSheet.js';
 import { useAutoPublish, type ScopeRef } from './useAutoPublish.js';
 
+const UNDO_SNACKBAR_MS = 5000;
+
 export function App() {
-  const [tab, setTab] = useState<'deck' | 'scopes'>('deck');
+  const [tab, setTab] = useState<'deck' | 'decided'>('deck');
+  const [decided, setDecided] = useState<CardDetail[]>([]);
+  const [openCard, setOpenCard] = useState<CardDetail | null>(null);
+  const [rejectComment, setRejectComment] = useState('');
   const [cards, setCards] = useState<CardDetail[]>([]);
   const [scopes, setScopes] = useState<ScopeSummary[]>([]);
   const [reasonCodes, setReasonCodes] = useState<readonly ReasonCodeDef[]>(DEFAULT_REASON_CODES);
@@ -24,6 +31,9 @@ export function App() {
   const [rejectTarget, setRejectTarget] = useState<CardDetail | null>(null);
   const [undoStack, setUndoStack] = useState<CardDetail[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+  // Right after a decision, the snackbar offers to take it back for a few seconds.
+  const [lastDecision, setLastDecision] = useState<{ message: string; card: CardDetail } | null>(null);
+  const lastDecisionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [busy, setBusy] = useState(false);
   const [needToken, setNeedToken] = useState(false);
   const [tokenDraft, setTokenDraft] = useState(() => getSavedToken());
@@ -49,9 +59,21 @@ export function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), 2800);
   }, []);
 
+  const showUndo = useCallback((message: string, card: CardDetail) => {
+    setLastDecision({ message, card });
+    if (lastDecisionTimerRef.current) clearTimeout(lastDecisionTimerRef.current);
+    lastDecisionTimerRef.current = setTimeout(() => setLastDecision(null), UNDO_SNACKBAR_MS);
+  }, []);
+
+  const hideUndo = () => {
+    if (lastDecisionTimerRef.current) clearTimeout(lastDecisionTimerRef.current);
+    setLastDecision(null);
+  };
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (lastDecisionTimerRef.current) clearTimeout(lastDecisionTimerRef.current);
     };
   }, []);
 
@@ -82,6 +104,19 @@ export function App() {
     setUndoStack([]);
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (tab !== 'decided') return;
+    api
+      .listCards({}, 'decided')
+      .then((res) => setDecided(res.cards))
+      .catch(() => {});
+  }, [tab, scopes]);
+
+  const decidedCount = useMemo(
+    () => scopes.reduce((acc, s) => acc + s.approved_count + s.rejected_count, 0),
+    [scopes],
+  );
 
   // Preload next 2 cards' images for instant 0ms swipe feel
   useEffect(() => {
@@ -126,15 +161,18 @@ export function App() {
     trackSaving(saveLike(card, draftComment, refFlag));
   };
 
-  const saveLike = async (card: CardDetail, draftComment: string, refFlag: boolean) => {
+  const saveLike = (card: CardDetail, draftComment: string, refFlag: boolean) =>
+    saveDecision(
+      card,
+      { decision: 'approved', comment: draftComment || undefined, use_as_reference: refFlag },
+      refFlag ? '♥ LIKE（お手本指定）しました' : '♥ LIKE しました',
+    );
+
+  const saveDecision = async (card: CardDetail, input: ReviewInput, message: string) => {
     try {
-      await api.stageReview(card.id, {
-        decision: 'approved',
-        comment: draftComment || undefined,
-        use_as_reference: refFlag,
-      });
-      setUndoStack((prev) => [card, ...prev].slice(0, 10));
-      showToast(refFlag ? '♥ LIKE（お手本指定）しました' : '♥ LIKE しました');
+      await api.stageReview(card.id, input);
+      setUndoStack((prev) => [card, ...prev.filter((c) => c.id !== card.id)].slice(0, 10));
+      showUndo(message, card);
       const s = await api.listScopes();
       setScopes(s.scopes);
     } catch (err) {
@@ -144,6 +182,7 @@ export function App() {
   };
 
   const handleRejectOpen = (card: CardDetail) => {
+    setRejectComment(comment);
     setRejectTarget(card);
   };
 
@@ -160,20 +199,21 @@ export function App() {
     trackSaving(saveReject(card, payload));
   };
 
-  const saveReject = async (
+  const saveReject = (
     card: CardDetail,
     payload: { reason_codes: string[]; severity: 'must_fix' | 'minor'; comment: string },
-  ) => {
-    try {
-      await api.stageReview(card.id, { decision: 'rejected', ...payload });
-      setUndoStack((prev) => [card, ...prev].slice(0, 10));
-      showToast('✕ 差し戻しを記録しました');
-      const s = await api.listScopes();
-      setScopes(s.scopes);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '保存に失敗しました');
-      void refresh();
-    }
+  ) => saveDecision(card, { decision: 'rejected', ...payload }, '✕ 差し戻しを記録しました');
+
+  // Changing a decision from the 判定済み list. One already sent to the AI goes out again as a new decision.
+  const handleChangeLike = (card: CardDetail, draftComment: string) => {
+    setOpenCard(null);
+    trackSaving(saveLike(card, draftComment, Boolean(card.latest_review?.use_as_reference)));
+  };
+
+  const handleChangeReject = (card: CardDetail, draftComment: string) => {
+    setOpenCard(null);
+    setRejectComment(draftComment);
+    setRejectTarget(card);
   };
 
   const handleDefer = async (card: CardDetail) => {
@@ -199,10 +239,16 @@ export function App() {
   const undoCard = async (last: CardDetail) => {
     setBusy(true);
     try {
-      await api.undoReview(last.id);
+      const res = await api.undoReview(last.id);
       setUndoStack((prev) => prev.filter((card) => card.id !== last.id));
-      setCards((prev) => [{ ...last, status: 'pending' }, ...prev.filter((card) => card.id !== last.id)]);
-      showToast('↶ 1つ前に戻しました');
+      if (lastDecision?.card.id === last.id) hideUndo();
+      // A changed decision goes back to the one already sent; only an undecided card returns to the deck.
+      if (res.status === 'pending') {
+        setCards((prev) => [{ ...last, status: 'pending' }, ...prev.filter((card) => card.id !== last.id)]);
+        showToast('↶ 取り消しました');
+      } else {
+        showToast('↶ 変更を取り消しました');
+      }
       const s = await api.listScopes();
       setScopes(s.scopes);
     } catch {
@@ -253,6 +299,7 @@ export function App() {
   const autoPublisher = useAutoPublish({ enabled: autoPublish, scopes, publish: publishReady });
 
   const handleCancelAutoPublish = async () => {
+    hideUndo();
     const cancelled = autoPublisher.cancel();
     const last = undoStack.find((c) =>
       cancelled.some((s) => s.project === c.project && s.scope_key === c.scope_key),
@@ -278,7 +325,7 @@ export function App() {
           type="button"
           onClick={() => {
             if (filter.project) setFilter({});
-            else setTab((t) => (t === 'deck' ? 'scopes' : 'deck'));
+            else setTab((t) => (t === 'deck' ? 'decided' : 'deck'));
           }}
           className="flex items-center gap-1.5 rounded-full bg-white/8 px-3 py-1.5 text-xs font-bold text-white active:scale-95"
         >
@@ -300,12 +347,12 @@ export function App() {
           </button>
           <button
             type="button"
-            onClick={() => setTab('scopes')}
+            onClick={() => setTab('decided')}
             className={`rounded-full px-3 py-1 font-bold transition ${
-              tab === 'scopes' ? 'bg-white text-zinc-950' : 'text-zinc-400'
+              tab === 'decided' ? 'bg-white text-zinc-950' : 'text-zinc-400'
             }`}
           >
-            案件 ({scopes.length})
+            判定済み ({decidedCount})
           </button>
         </div>
       </header>
@@ -338,6 +385,7 @@ export function App() {
                     onDefer={() => void handleDefer(topCard)}
                     onUndo={() => void handleUndo()}
                     canUndo={!busy && undoStack.length > 0}
+                    undoCount={undoStack.length}
                   />
                 </div>
               </div>
@@ -392,8 +440,10 @@ export function App() {
             </div>
           )
         ) : (
-          <ScopesView
+          <DecidedView
             scopes={scopes}
+            cards={decided}
+            onOpenCard={setOpenCard}
             onSelectScope={(project, scope_key) => {
               setFilter({ project, scope_key });
               setTab('deck');
@@ -407,10 +457,22 @@ export function App() {
       {/* Reject Bottom Sheet */}
       <RejectSheet
         open={Boolean(rejectTarget)}
-        initialComment={comment}
+        initialComment={rejectComment}
         reasonCodes={reasonCodes}
         onClose={() => setRejectTarget(null)}
         onSubmit={(payload) => handleRejectSubmit(payload)}
+      />
+
+      <DecisionSheet
+        card={openCard}
+        busy={busy}
+        onClose={() => setOpenCard(null)}
+        onLike={handleChangeLike}
+        onReject={handleChangeReject}
+        onUndo={(card) => {
+          setOpenCard(null);
+          void undoCard(card);
+        }}
       />
 
       {/* Optional Token Modal */}
@@ -439,12 +501,23 @@ export function App() {
         </div>
       )}
 
-      {autoPublisher.pending.length > 0 && (
-        <div className="fixed inset-x-0 bottom-24 z-40 flex justify-center">
+      {(autoPublisher.pending.length > 0 || lastDecision) && (
+        <div className="fixed inset-x-0 bottom-32 z-40 mx-auto flex w-fit max-w-[92vw] items-center gap-3 rounded-full bg-zinc-800/95 py-1.5 pl-4 pr-1.5 text-sm font-semibold text-white shadow-xl ring-1 ring-white/15">
+          <span className="truncate">
+            {autoPublisher.pending.length > 0 ? 'まもなくAIへ返します' : lastDecision?.message}
+          </span>
           <button
             type="button"
-            onClick={() => void handleCancelAutoPublish()}
-            className="rounded-full bg-zinc-800/95 px-5 py-2.5 text-sm font-bold text-white shadow-xl ring-1 ring-white/15 active:scale-95"
+            disabled={busy}
+            onClick={() => {
+              if (autoPublisher.pending.length > 0) void handleCancelAutoPublish();
+              else if (lastDecision) {
+                const target = lastDecision.card;
+                hideUndo();
+                void undoCard(target);
+              }
+            }}
+            className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-sm font-bold text-zinc-950 active:scale-95"
           >
             取り消す
           </button>
