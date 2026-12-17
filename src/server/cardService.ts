@@ -107,7 +107,7 @@ function mapReviewRow(row: ReviewRow): ReviewRecord {
 export interface CardFilter {
   project?: string;
   scope_key?: string;
-  status?: CardStatus | 'active' | 'undoable';
+  status?: CardStatus | 'active' | 'undoable' | 'decided';
   pr?: number;
   assignee?: string;
 }
@@ -130,6 +130,9 @@ export function createCardService(db: DatabaseSync, mediaStore: MediaStore): Car
   const selectStagedReviewStmt = db.prepare(
     `SELECT * FROM reviews WHERE card_id = ? AND publish_state = 'staged' ORDER BY reviewed_at DESC LIMIT 1`,
   );
+  const selectLatestReviewStmt = db.prepare(
+    `SELECT * FROM reviews WHERE card_id = ? AND publish_state != 'cancelled' ORDER BY reviewed_at DESC LIMIT 1`,
+  );
   const selectLatestConclusionStmt = db.prepare(
     `SELECT conclusion FROM reviews WHERE card_id = ? ORDER BY reviewed_at DESC LIMIT 1`,
   );
@@ -147,6 +150,7 @@ export function createCardService(db: DatabaseSync, mediaStore: MediaStore): Car
     }));
 
     const staged = selectStagedReviewStmt.get(row.id) as unknown as ReviewRow | undefined;
+    const latest = selectLatestReviewStmt.get(row.id) as unknown as ReviewRow | undefined;
     let previousConclusion: string | undefined;
     if (row.supersedes_card_id) {
       const prev = selectLatestConclusionStmt.get(row.supersedes_card_id) as
@@ -172,6 +176,7 @@ export function createCardService(db: DatabaseSync, mediaStore: MediaStore): Car
       previous_conclusion: previousConclusion,
       media,
       staged_review: staged ? mapReviewRow(staged) : undefined,
+      latest_review: latest ? mapReviewRow(latest) : undefined,
       created_at: row.created_at,
     };
   }
@@ -374,6 +379,8 @@ export function createCardService(db: DatabaseSync, mediaStore: MediaStore): Car
         clauses.push(`status IN ('pending', 'deferred')`);
       } else if (filter.status === 'undoable') {
         clauses.push("status IN ('approved', 'rejected') AND EXISTS (SELECT 1 FROM reviews WHERE card_id = cards.id AND publish_state = 'staged')");
+      } else if (filter.status === 'decided') {
+        clauses.push("status IN ('approved', 'rejected')");
       } else if (filter.status) {
         clauses.push('status = ?');
         params.push(filter.status);
@@ -386,7 +393,9 @@ export function createCardService(db: DatabaseSync, mediaStore: MediaStore): Car
           ? `ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at ASC`
           : filter.status === 'undoable'
             ? `ORDER BY (SELECT MAX(reviewed_at) FROM reviews WHERE card_id = cards.id AND publish_state = 'staged') DESC, id DESC`
-            : `ORDER BY created_at DESC`;
+            : filter.status === 'decided'
+              ? `ORDER BY (SELECT MAX(reviewed_at) FROM reviews WHERE card_id = cards.id AND publish_state != 'cancelled') DESC, id DESC`
+              : `ORDER BY created_at DESC`;
 
       const rows = db.prepare(`SELECT * FROM cards ${where} ${orderBy}`).all(...params) as unknown as CardRow[];
       let hydrated = rows.map(hydrate);

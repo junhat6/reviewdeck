@@ -10,6 +10,8 @@ interface TinderCardProps {
   onDefer: () => void;
   onUndo?: () => void;
   canUndo?: boolean;
+  /** How many decisions can still be taken back (they have not been sent to the AI yet). */
+  undoCount?: number;
 }
 
 const SWIPE_X_THRESHOLD = 95;
@@ -24,6 +26,7 @@ export function TinderCard({
   onDefer,
   onUndo,
   canUndo,
+  undoCount = 0,
 }: TinderCardProps) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
@@ -184,7 +187,7 @@ export function TinderCard({
                   target="_blank"
                   rel="noopener noreferrer"
                   data-no-swipe="true"
-                  className="shrink-0 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md active:scale-95"
+                  className="shrink-0 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white active:scale-95"
                 >
                   実機 ↗
                 </a>
@@ -226,12 +229,17 @@ export function TinderCard({
         {onUndo && (
           <button
             type="button"
-            aria-label="元に戻す"
+            aria-label="1つ前の判定を取り消す"
             disabled={!canUndo}
             onClick={onUndo}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-amber-400/30 bg-zinc-900 text-lg text-amber-400 shadow-lg transition active:scale-90 disabled:opacity-30"
+            className="relative flex h-11 w-11 items-center justify-center rounded-full border border-amber-400/30 bg-zinc-900 text-lg text-amber-400 shadow-lg transition active:scale-90 disabled:opacity-30"
           >
             ↶
+            {canUndo && undoCount > 0 && (
+              <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-amber-400 px-1 text-[11px] font-bold leading-5 text-zinc-950">
+                {undoCount}
+              </span>
+            )}
           </button>
         )}
         <button

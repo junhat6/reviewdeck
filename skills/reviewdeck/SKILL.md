@@ -51,6 +51,7 @@ reviewdeck export --project my-app --assignee pm --claim
 Check BOTH `rejected_items` AND `approved_items`:
 - **`rejected_items`**: Fix every item, capture fresh evidence, push v2 with the new commit SHA and same `item_key`.
 - **`approved_items` with `use_as_reference: true` or `comment`**: The human liked this screen and asked to apply its style/feel elsewhere ("他もこの感じに揃えて"). Inspect the liked component's implementation and align sibling screens accordingly.
+- **An item with `replaces`**: The human changed a decision you already received (`replaces.decision` in batch `replaces.batch_id`). The new decision wins: start fixing an approval that became a rejection; for a rejection that became an approval, check whether the fix you started for it should stop.
 - **All approved (no rejections, no follow-up comments)**: Proceed to PR summary / task completion.
 
 ### 4. Explicitly Ack after work completes

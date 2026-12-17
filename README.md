@@ -12,6 +12,7 @@ AI agents register small visual review cards (screenshots, videos, before/after 
 
 - **Tinder-Style Mobile PWA (Responsive)**: Card stack with drag-to-tilt physics, `LIKE` / `NOPE` / `Later` stamps, interactive before/after split slider, and iOS Safari HTTP 206 Range video playback.
 - **Commented `LIKE` / `BAD` + Reference Style Flag**: Swipe immediately without typing, or add a quick note (voice input friendly) before swiping. Toggle **"Use as reference"** on a `LIKE` card to ask AI to match other screens to the style you liked.
+- **Take Back or Change a Decision**: Right after a swipe, `取り消す` takes it back for a few seconds; `↶` takes back any decision not yet sent to the AI. The `判定済み` tab lists decided cards (its number is how many), and a decision can be changed there even after the AI received it: the change is sent as a new decision whose item carries `replaces` (the earlier decision and its `batch_id`). The batch that was already sent is not rewritten.
 - **Disposable Media & Lightweight Footprint**: Screenshots and videos are automatically deleted as soon as you confirm/publish or push a newer revision, keeping only concise text conclusions and version records.
 - **Strict Revision Integrity**: Every approval and rejection binds permanently to an immutable `revision` (e.g. Git commit SHA), preventing old approvals from silently applying to newer versions.
 - **Plain-Language Card Guard**: Bundled agent skill (`skills/reviewdeck/SKILL.md`) and non-blocking CLI lint hints encourage concise, non-technical descriptions instead of raw file paths or CSS jargon.
@@ -100,6 +101,7 @@ AIによる開発成果を、人間がスマートフォン（モバイルPWA）
 
 - **Tinder 風スマホ体験（レスポンシブ対応）**：カードスタック、ドラッグ時の傾き＋`LIKE` / `NOPE` / `あとで` スタンプ、修正前後比較スライダー、iOS Safari 206 Range 対応の動画再生。
 - **コメント付き LIKE / BAD ＋ お手本指定**：コメントなし即スワイプに加え、メモを書いてから `LIKE`（`★ 他もこの感じに揃えて` 指定可）または `BAD` してAIへ渡せる。
+- **判定の取り消し・変更**：スワイプ直後の数秒は `取り消す` で戻せる。`↶` は AI へ返す前の判定ならいつでも戻せる（数字は戻せる件数）。`判定済み` タブ（数字は判定したカードの枚数）からカードを開くと、AI へ返した後でも判定を変えられる。変えた判定は新しい判定として返り、その項目の `replaces` に前の判定（`decision`・`batch_id`）が入る。返し済みのバッチの中身は書き換えない。
 - **使い捨て軽量設計**：スクショ・動画は「確定してAIへ返す」または新版置換の瞬間に自動削除。端的な結論テキストとバージョン照合情報だけを残すため重くならない。
 - **厳密なバージョン整合性**：すべての承認は不変の `revision`（commit SHA 等）に紐づき、古い版の承認が新版へ誤適用されない。
 - **平易な日本語カードの仕組み化**：同梱スキル `skills/reviewdeck/SKILL.md` と CLI リント警告により、専門用語やファイルパスを避けたわかりやすいカード登録を促す。

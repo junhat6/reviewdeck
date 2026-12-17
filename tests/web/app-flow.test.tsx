@@ -113,13 +113,16 @@ describe('web UI against the real server', () => {
     fireEvent.click(screen.getByRole('button', { name: /LIKE/ }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'カード1' })).toBeNull());
     await flush();
-    expect(screen.queryByRole('button', { name: '取り消す' })).toBeNull();
+    // Every decision can be taken back right away; only the last one of the scope announces the send.
+    await screen.findByText('♥ LIKE しました');
+    expect(screen.getByRole('button', { name: '取り消す' })).toBeTruthy();
+    expect(screen.queryByText('まもなくAIへ返します')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /LIKE/ }));
-    await screen.findByRole('button', { name: '取り消す' }, { timeout: 2000 });
+    await screen.findByText('まもなくAIへ返します', undefined, { timeout: 2000 });
     expect((await call('GET', '/api/v1/batches/ready')).batches).toHaveLength(0);
     await waitFor(async () => expect((await call('GET', '/api/v1/batches/ready')).batches).toHaveLength(1), { timeout: 7000 });
-    expect(screen.queryByRole('button', { name: '取り消す' })).toBeNull();
+    expect(screen.queryByText('まもなくAIへ返します')).toBeNull();
   }, 10000);
 
   it('取り消す brings the last card of the scope back instead of sending', async () => {
@@ -134,4 +137,53 @@ describe('web UI against the real server', () => {
     expect(cards.map((c: { status: string }) => c.status)).toEqual(['pending']);
     expect((await call('GET', '/api/v1/batches/ready')).batches).toHaveLength(0);
   });
+
+  it('取り消す right after a swipe puts the card back, even when other cards are still left', async () => {
+    start();
+    await pushCards(2);
+    render(<App />);
+    await screen.findByRole('heading', { name: 'カード1' });
+    fireEvent.click(screen.getByRole('button', { name: /LIKE/ }));
+    await screen.findByText('♥ LIKE しました');
+    expect(screen.getByRole('heading', { name: 'カード2' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '取り消す' }));
+    await screen.findByRole('heading', { name: 'カード1' });
+    expect((await call('GET', '/api/v1/cards?status=undoable')).cards).toEqual([]);
+  });
+
+  it('判定済み lists the decided cards, and a decision already sent to the AI can be changed later', async () => {
+    start();
+    await pushCards(1);
+    const [card] = (await call('GET', '/api/v1/cards?status=active')).cards;
+    await call('POST', `/api/v1/cards/${card.id}/review`, { decision: 'approved' });
+    await call('POST', '/api/v1/batches/publish', {});
+    const first = await call('POST', '/api/v1/batches/claim', { project: 'demo' });
+    await call('POST', `/api/v1/batches/${first.batch_id}/ack`);
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: '判定済み (1)' }));
+    fireEvent.click(await screen.findByRole('button', { name: /カード1/ }));
+    const sheet = await screen.findByRole('dialog', { name: '判定を変える' });
+    expect(sheet.textContent).toContain('AIへ返した');
+    fireEvent.change(screen.getByPlaceholderText('ひとことメモ（空でもOK）'), { target: { value: '文字が切れている' } });
+    fireEvent.click(screen.getByRole('button', { name: '✕ 差し戻しにする' }));
+    expect((screen.getByPlaceholderText(/自由記述/) as HTMLTextAreaElement).value).toBe('文字が切れている');
+    fireEvent.click(screen.getByRole('button', { name: 'レイアウト崩れ' }));
+    fireEvent.click(screen.getByRole('button', { name: '差し戻しを確定' }));
+    await screen.findByText('✕ 差し戻しを記録しました');
+    await screen.findByText('未送信');
+
+    fireEvent.click(screen.getByRole('button', { name: '確定して返す' }));
+    await waitFor(async () => expect((await call('GET', '/api/v1/batches/ready')).batches).toHaveLength(1));
+    const second = await call('POST', '/api/v1/batches/claim', { project: 'demo' });
+    expect(second.rejected_items).toEqual([
+      expect.objectContaining({
+        item_key: 'k1-0',
+        reasons: ['layout'],
+        comment: '文字が切れている',
+        replaces: expect.objectContaining({ batch_id: first.batch_id, decision: 'approved' }),
+      }),
+    ]);
+  });
 });
+

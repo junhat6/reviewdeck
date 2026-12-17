@@ -632,15 +632,15 @@ tailscale serve status</code></pre>
             <li>
               <span class="legend-badge sky">1</span>
               <div>
-                <strong>デッキ / 案件タブ</strong>
-                <p>普段は「デッキ」で次々にスワイプします。「案件」タブではプロジェクト・PRごとの残り件数や送信状況を確認できます。</p>
+                <strong>デッキ / 判定済みタブ</strong>
+                <p>普段は「デッキ」で次々にスワイプします。「判定済み」タブ（数字は判定したカードの枚数）では、判定したカードを PR ごとに見返し、開いて判定を変えられます。AI へ返した後に変えた判定は、新しい判定として AI に届きます。</p>
               </div>
             </li>
             <li>
               <span class="legend-badge emerald">2</span>
               <div>
-                <strong>修正前後比較スライダー ＆ 前/後切替</strong>
-                <p>つまみを左右に動かすと修正前と修正後を重ねて見比べられます。右端の「前/後切替」でパッと切り替えることもできます。</p>
+                <strong>修正前後比較スライダー ＆ 修正前 / 修正後</strong>
+                <p>つまみを左右に動かすと修正前と修正後を重ねて見比べられます。「修正前」「修正後」を押すとその片方だけになり、もう一度押すと重ねた表示に戻ります。</p>
               </div>
             </li>
             <li>
@@ -797,7 +797,7 @@ tailscale serve status</code></pre>
 
     <!-- Shot 4: Scopes & Publish -->
     <div class="card">
-      <h3>④ 案件タブ ＆「確定して返す」「JSONコピー」</h3>
+      <h3>④ 判定済みタブ ＆「確定して返す」「JSONコピー」</h3>
       <div class="shot-grid">
         <div class="phone-frame">
           <div class="phone-screen cropped-scopes">
@@ -813,8 +813,8 @@ tailscale serve status</code></pre>
             <li>
               <span class="legend-badge sky">1</span>
               <div>
-                <strong>「見る」ボタンで案件を絞り込み</strong>
-                <p>複数プロジェクトのカードが溜まっていても、確認したいPR・案件だけを開いて集中してスワイプできます。</p>
+                <strong>「残り N を見る」で PR を絞り込み</strong>
+                <p>複数プロジェクトのカードが溜まっていても、確認したいPRだけを開いて集中してスワイプできます。</p>
               </div>
             </li>
             <li>
@@ -834,8 +834,8 @@ tailscale serve status</code></pre>
             <li>
               <span class="legend-badge">4</span>
               <div>
-                <strong>端的な結論テキスト一覧</strong>
-                <p>画像は残さず、どの項目をなぜ差し戻したか・お手本にしたかの1行メモだけ軽く残ります。</p>
+                <strong>判定したカードの一覧</strong>
+                <p>画像は残さず、カードの題と判定（♥ / ✕）が並びます。押すと判定を変えられます。</p>
               </div>
             </li>
           </ul>
@@ -1014,7 +1014,7 @@ reviewdeck host use new-host</code></pre>
     </div>
     <details open>
       <summary>Q. 確定したあと、さっきのスクリーンショットをもう一回見たい</summary>
-      <p>確定ボタンを押すと画像・動画は自動で削除され、結論の1行テキストだけが「案件」タブとJSONに残ります。あとから見返すかもしれないカードは、確定前に上スワイプ（⏸ あとで）へ回しておくと画像が残ったまま保留できます。</p>
+      <p>確定ボタンを押すと画像・動画は自動で削除され、カードの題と判定だけが「判定済み」タブとJSONに残ります。あとから見返すかもしれないカードは、確定前に上スワイプ（⏸ あとで）へ回しておくと画像が残ったまま保留できます。</p>
     </details>
     <details>
       <summary>Q. 間違えてスワイプしてしまった</summary>

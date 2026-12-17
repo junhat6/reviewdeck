@@ -4,7 +4,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 import { TinderCard } from '../../web/src/components/TinderCard.js';
 import { CommentBar } from '../../web/src/components/CommentBar.js';
 import { RejectSheet } from '../../web/src/components/RejectSheet.js';
-import { ScopesView } from '../../web/src/components/ScopesView.js';
+import { DecidedView } from '../../web/src/components/DecidedView.js';
 
 afterEach(cleanup);
 
@@ -202,10 +202,12 @@ describe('Tinder mobile UI interactions', () => {
     expect(onReject).not.toHaveBeenCalled();
   });
 
-  it('keeps JSONコピー button available in ScopesView even after staged_count becomes 0 (Important #6)', () => {
+  it('keeps JSONコピー button available in DecidedView even after staged_count becomes 0 (Important #6)', () => {
     const onCopy = vi.fn();
     render(
-      <ScopesView
+      <DecidedView
+        cards={[]}
+        onOpenCard={() => {}}
         scopes={[
           {
             project: 'deep-os',

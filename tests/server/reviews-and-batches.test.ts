@@ -6,6 +6,7 @@ import { openDatabase } from '../../src/server/db.js';
 import { createMediaStore } from '../../src/server/mediaStore.js';
 import { createCardService } from '../../src/server/cardService.js';
 import { createReviewService } from '../../src/server/reviewService.js';
+import { createBatchService } from '../../src/server/batchService.js';
 
 describe('reviewService', () => {
   it('supports LIKE with comment + use_as_reference, defer without batching, and Undo before publish', () => {
@@ -76,6 +77,48 @@ describe('reviewService', () => {
     expect(media.resolveFile(unique.hash)).toBeNull();
     expect(media.resolveFile(shared.hash)).not.toBeNull();
     expect(() => reviews.undoReview(c1.id)).toThrow();
+    db.close();
+  });
+
+  it('changes a decision the agent already received: it goes out again as a new decision naming the one it replaces', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rd-change-'));
+    const db = openDatabase(dir);
+    const media = createMediaStore(dir, db);
+    const cards = createCardService(db, media);
+    const reviews = createReviewService(db, media);
+    const batches = createBatchService(db);
+
+    const m = media.save(Buffer.from('img'), 'image/png');
+    const [card] = cards.createCards([
+      { project: 'p', item_key: 'a', revision: 'r1', title: 'A', meta: { pr_number: 5, assignee: 'pm' }, media: [{ kind: 'image', media_hash: m.hash, mime_type: 'image/png' }] },
+    ]).cards;
+
+    reviews.stageReview(card.id, { decision: 'approved' });
+    const [first] = reviews.publishScope({ project: 'p' }).batches;
+    batches.ackBatch(first.id);
+    expect(batches.verifyScope({ project: 'p', pr: 5 }).passed).toBe(true);
+
+    // Swiped right by mistake: change it to a rejection afterwards.
+    reviews.stageReview(card.id, { decision: 'rejected', reason_codes: ['layout'], comment: 'やっぱり崩れている' });
+    expect(cards.getCard(card.id)?.status).toBe('rejected');
+    expect(cards.listCards({ status: 'decided' }).map((c) => c.id)).toEqual([card.id]);
+    expect(batches.verifyScope({ project: 'p', pr: 5 }).passed).toBe(false);
+    const [staged] = batches.exportBatches({ project: 'p', include_staged: true, status: 'ready' }).filter((b) => b.status === 'staged');
+    expect(staged.rejected_items[0].replaces).toMatchObject({ batch_id: first.id, decision: 'approved' });
+
+    // Undoing the change brings back the decision that was already sent, not an undecided card.
+    expect(reviews.undoReview(card.id).status).toBe('approved');
+    expect(cards.getCard(card.id)?.status).toBe('approved');
+
+    reviews.stageReview(card.id, { decision: 'rejected', reason_codes: ['layout'] });
+    const [second] = reviews.publishScope({ project: 'p' }).batches;
+    const claimed = batches.claimBatches({ project: 'p', assignee: 'pm' }) as { batch_id: string; rejected_items: Array<{ item_key: string; replaces?: unknown }> };
+    expect(claimed.batch_id).toBe(second.id);
+    expect(claimed.rejected_items).toEqual([
+      expect.objectContaining({ item_key: 'a', replaces: expect.objectContaining({ batch_id: first.id, decision: 'approved' }) }),
+    ]);
+    // The first batch keeps what was sent then.
+    expect(batches.exportBatches({ batch_id: first.id })[0].approved_items).toEqual([expect.not.objectContaining({ replaces: expect.anything() })]);
     db.close();
   });
 });

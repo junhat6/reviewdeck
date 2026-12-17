@@ -44,7 +44,7 @@ export function buildConclusion(input: {
 export interface ReviewService {
   stageReview(cardId: string, input: ReviewInput): ReviewRecord;
   deferCard(cardId: string): { id: string; status: 'deferred' };
-  undoReview(cardId: string): { id: string; status: 'pending' };
+  undoReview(cardId: string): { id: string; status: CardStatus };
   publishScope(filter?: {
     project?: string;
     scope_key?: string;
@@ -60,24 +60,24 @@ export function createReviewService(db: DatabaseSync, mediaStore: MediaStore): R
 
       return withTransaction(db, () => {
         const card = db
-          .prepare(`SELECT id, revision, status FROM cards WHERE id = ?`)
-          .get(cardId) as { id: string; revision: string; status: CardStatus } | undefined;
+          .prepare(`SELECT id, revision, status, meta_json FROM cards WHERE id = ?`)
+          .get(cardId) as { id: string; revision: string; status: CardStatus; meta_json: string } | undefined;
 
         if (!card) throw new ReviewError(`Card not found: ${cardId}`, 404);
         if (card.status === 'superseded') {
           throw new ReviewError('Cannot review a superseded card', 409);
         }
-
-        // Check if already published/claimed/acked
-        const published = db
-          .prepare(
-            `SELECT id FROM reviews WHERE card_id = ? AND publish_state IN ('ready','claimed','acked') LIMIT 1`,
-          )
-          .get(cardId);
-        if (published) {
-          throw new ReviewError('Card review has already been published', 409);
+        // An answer to an agent's question is consumed when it is sent; a changed answer would reach no one.
+        const kind = (JSON.parse(card.meta_json) as CardMeta).kind;
+        if (kind === 'reviewdeck_clarification' || kind === 'reviewdeck_wait_question') {
+          const sent = db
+            .prepare(`SELECT 1 FROM reviews WHERE card_id = ? AND publish_state IN ('ready','claimed','acked') LIMIT 1`)
+            .get(cardId);
+          if (sent) throw new ReviewError('An answer to a question cannot be changed after it was sent', 409);
         }
 
+        // A decision that was already sent stays as history. The new one is staged on top of it and,
+        // once sent, reaches the agent as a new decision that names the one it replaces.
         // Replace any existing staged review
         db.prepare(`DELETE FROM reviews WHERE card_id = ? AND publish_state = 'staged'`).run(cardId);
 
@@ -155,7 +155,7 @@ export function createReviewService(db: DatabaseSync, mediaStore: MediaStore): R
       }, true);
     },
 
-    undoReview(cardId: string): { id: string; status: 'pending' } {
+    undoReview(cardId: string): { id: string; status: CardStatus } {
       return withTransaction(db, () => {
         const staged = db
           .prepare(`SELECT id FROM reviews WHERE card_id = ? AND publish_state = 'staged' LIMIT 1`)
@@ -166,8 +166,15 @@ export function createReviewService(db: DatabaseSync, mediaStore: MediaStore): R
         }
 
         db.prepare(`DELETE FROM reviews WHERE id = ?`).run(staged.id);
-        db.prepare(`UPDATE cards SET status = 'pending' WHERE id = ?`).run(cardId);
-        return { id: cardId, status: 'pending' };
+        // Undoing a changed decision brings back the one that was already sent, not an undecided card.
+        const sent = db
+          .prepare(
+            `SELECT decision FROM reviews WHERE card_id = ? AND publish_state IN ('ready','claimed','acked') ORDER BY reviewed_at DESC LIMIT 1`,
+          )
+          .get(cardId) as { decision: 'approved' | 'rejected' } | undefined;
+        const status: CardStatus = sent?.decision ?? 'pending';
+        db.prepare(`UPDATE cards SET status = ? WHERE id = ?`).run(status, cardId);
+        return { id: cardId, status };
       }, true);
     },
 

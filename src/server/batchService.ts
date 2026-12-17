@@ -11,6 +11,7 @@ import {
   type BatchStatus,
   type CardMeta,
   type CardStatus,
+  type ReplacedDecision,
   type ReviewSeverity,
   type VerifyResult,
 } from '../shared/types.js';
@@ -42,6 +43,8 @@ interface BatchRow {
 }
 
 interface JoinedReviewRow {
+  review_id: string;
+  reviewed_at: string;
   card_id: string;
   item_key: string;
   version_num: number;
@@ -184,6 +187,21 @@ export function createBatchService(db: DatabaseSync, beforeQuestion?: (project: 
     db.prepare("UPDATE reviews SET publish_state = 'acked' WHERE batch_id = ? AND publish_state != 'cancelled'").run(answerBatch);
     return true;
   }
+  /** The decision on the same card that was sent before this one, if this one changes it. */
+  function replacedDecision(row: JoinedReviewRow): ReplacedDecision | undefined {
+    const prev = db
+      .prepare(
+        `SELECT batch_id, decision, reviewed_at FROM reviews
+         WHERE card_id = ? AND id != ? AND reviewed_at <= ? AND publish_state IN ('ready','claimed','acked')
+         ORDER BY reviewed_at DESC LIMIT 1`,
+      )
+      .get(row.card_id, row.review_id, row.reviewed_at) as
+      | { batch_id: string | null; decision: 'approved' | 'rejected'; reviewed_at: string }
+      | undefined;
+    if (!prev) return undefined;
+    return { ...(prev.batch_id ? { batch_id: prev.batch_id } : {}), decision: prev.decision, reviewed_at: prev.reviewed_at };
+  }
+
   function countRemainingUnreviewed(project: string, scopeKey: string): number {
     const row = db
       .prepare(
@@ -196,7 +214,7 @@ export function createBatchService(db: DatabaseSync, beforeQuestion?: (project: 
   function buildPayload(batch: BatchRow, onlyRejected = false): BatchExportPayload {
     const rows = db
       .prepare(
-        `SELECT r.card_id, c.item_key, c.version_num, r.card_revision, c.title, c.meta_json,
+        `SELECT r.id AS review_id, r.reviewed_at, r.card_id, c.item_key, c.version_num, r.card_revision, c.title, c.meta_json,
                 r.decision, r.reason_codes_json, r.use_as_reference, r.severity, r.comment
          FROM reviews r
          JOIN cards c ON c.id = r.card_id
@@ -224,6 +242,8 @@ export function createBatchService(db: DatabaseSync, beforeQuestion?: (project: 
           reasons: JSON.parse(r.reason_codes_json) as string[],
         };
         if (r.comment) item.comment = r.comment;
+        const replaces = replacedDecision(r);
+        if (replaces) item.replaces = replaces;
         rejectedItems.push(item);
       } else if (!onlyRejected) {
         const item: BatchExportApprovedItem = {
@@ -233,6 +253,8 @@ export function createBatchService(db: DatabaseSync, beforeQuestion?: (project: 
         };
         if (r.use_as_reference === 1) item.use_as_reference = true;
         if (r.comment) item.comment = r.comment;
+        const replaces = replacedDecision(r);
+        if (replaces) item.replaces = replaces;
         approvedItems.push(item);
       }
     }
@@ -278,7 +300,7 @@ export function createBatchService(db: DatabaseSync, beforeQuestion?: (project: 
 
     const rows = db
       .prepare(
-        `SELECT r.card_id, c.project, c.scope_key, c.item_key, c.version_num, r.card_revision, c.title, c.meta_json,
+        `SELECT r.id AS review_id, r.reviewed_at, r.card_id, c.project, c.scope_key, c.item_key, c.version_num, r.card_revision, c.title, c.meta_json,
                 r.decision, r.reason_codes_json, r.use_as_reference, r.severity, r.comment
          FROM reviews r
          JOIN cards c ON c.id = r.card_id
@@ -320,6 +342,8 @@ export function createBatchService(db: DatabaseSync, beforeQuestion?: (project: 
             reasons: JSON.parse(r.reason_codes_json) as string[],
           };
           if (r.comment) it.comment = r.comment;
+          const replaces = replacedDecision(r);
+          if (replaces) it.replaces = replaces;
           rejectedItems.push(it);
         } else {
           approved++;
@@ -331,6 +355,8 @@ export function createBatchService(db: DatabaseSync, beforeQuestion?: (project: 
             };
             if (r.use_as_reference === 1) it.use_as_reference = true;
             if (r.comment) it.comment = r.comment;
+            const replaces = replacedDecision(r);
+            if (replaces) it.replaces = replaces;
             approvedItems.push(it);
           }
         }
